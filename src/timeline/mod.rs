@@ -169,6 +169,7 @@ pub(crate) struct Choice {
     step_id: String,
     at: Tick,
     options: Vec<ChoiceOption>,
+    join_target: Option<String>,
 }
 
 #[derive(Debug)]

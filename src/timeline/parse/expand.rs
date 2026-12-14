@@ -426,6 +426,10 @@ pub(super) fn document(
                     id: arg_string(choice, 0)?,
                     step_id: step_id.clone(),
                     at: property_time(choice, "at")?.context("Choice requires at")?,
+                    join_target: named(choice, "join")
+                        .next()
+                        .map(|join| arg_string(join, 0))
+                        .transpose()?,
                     options: named(choice, "option")
                         .map(choice_option)
                         .collect::<Result<_>>()?,

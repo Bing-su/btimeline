@@ -7,6 +7,8 @@ use super::{ExecutionContext, MAX_MS, Record, Recording, Timeline, replay_until}
 pub(crate) struct Upcoming {
     #[serde(flatten)]
     pub(super) presentation: crate::timeline::EventPresentation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) preview_phase_scope_id: Option<String>,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) at_ms: i64,
@@ -22,6 +24,10 @@ pub(crate) struct Upcoming {
 
 #[derive(Serialize)]
 pub(crate) struct Alternative {
+    pub(super) current: bool,
+    pub(super) scope_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) join_scope_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) option_name: Option<String>,
     pub(super) choice_id: String,
@@ -132,6 +138,56 @@ pub(crate) fn forecast(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repeated_choice_links_each_preview_to_its_own_join() {
+        let timeline = crate::timeline::parse(
+            r#"
+            timeline 2 "Runs" {
+                start Pull
+                phase fight name="Opening" {
+                    step main {
+                        enter Pull
+                        after 2 from="fight/end"
+                        choice route at=2 {
+                            option a name=West { when A before=1 after=1; event hit 1 name=Hit timing=impact; }
+                            option b name=East { when B before=1 after=1; event move 1 name=Move; }
+                            join "fight/end" after=2
+                        }
+                    }
+                    step end {
+                        loop cycle start=0 every=2 count=1 { event pulse 1 name=Pulse; }
+                    }
+                }
+            }
+        "#,
+        ).expect("repeated choice timeline");
+        let input = serde_json::from_value(serde_json::json!({
+            "version": 1, "end_ms": 12000,
+            "observations": [{ "at_ms": 0, "type": "Pull", "fields": {} }]
+        }))
+        .expect("recording");
+        let result = forecast(&timeline, &input, 0, 11500, 20).expect("forecast");
+        assert_eq!(result.phase_name.as_deref(), Some("Opening"));
+        assert_eq!(result.alternatives.len(), 4);
+        assert_eq!(result.events.len(), 2);
+        for (index, origin) in [0, 6000].into_iter().enumerate() {
+            let option = &result.alternatives[index * 2];
+            assert_eq!(option.current, index == 0);
+            assert_eq!(option.option_name.as_deref(), Some("West"));
+            assert_eq!(
+                option.scope_id,
+                format!(r#"["preview","fight/main",{origin}]"#)
+            );
+            let join = format!(r#"["preview","fight/end",{}]"#, origin + 4000);
+            assert_eq!(option.join_scope_id.as_ref(), Some(&join));
+            assert_eq!(
+                result.events[index].preview_phase_scope_id.as_ref(),
+                Some(&join)
+            );
+            assert_eq!(result.events[index].context.iteration, Some(1));
+        }
+    }
 
     #[test]
     fn choice_alternatives_are_conditional_and_never_enter_the_scored_events() {

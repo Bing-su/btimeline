@@ -27,6 +27,16 @@ pub(super) struct Projection {
     remaining: usize,
 }
 
+// Rangbot groups a nominal step and its successor by execution, even on self-entry.
+fn preview_scope(phase: &str, origin: i64) -> String {
+    serde_json::json!(["preview", phase, origin]).to_string()
+}
+
+enum ChoiceParent {
+    Current { elapsed_before_correction: Tick },
+    Scheduled,
+}
+
 impl Projection {
     fn finish(mut self, max_rows: usize) -> Self {
         self.events.sort_by_key(|event| (event.at_ms, event.order));
@@ -71,12 +81,22 @@ impl Projection {
         phase: &Phase,
         origin: i64,
         deadline: i64,
-        elapsed_before_correction: Tick,
+        parent: ChoiceParent,
     ) {
         let Some(choice) = timeline.choice_for_step(&phase.id) else {
             return;
         };
-        let closed_through = elapsed(origin, self.at).max(elapsed_before_correction);
+        let closed_through = match parent {
+            ChoiceParent::Current {
+                elapsed_before_correction,
+            } => elapsed(origin, self.at).max(elapsed_before_correction),
+            ChoiceParent::Scheduled => 0,
+        };
+        let scope_id = preview_scope(&phase.id, origin);
+        let join_scope_id = choice
+            .join_target
+            .as_ref()
+            .map(|target| preview_scope(target, deadline));
         for candidate in &choice.options {
             let id = &candidate.id;
             if !self.spend() {
@@ -110,6 +130,9 @@ impl Projection {
             let latest = successor(timeline, id, at).map_or(deadline - 1, |(_, end, _)| end);
             let events = self.alternative_events(option, at, latest);
             self.alternatives.push(Alternative {
+                current: matches!(parent, ChoiceParent::Current { .. }),
+                scope_id: scope_id.clone(),
+                join_scope_id: join_scope_id.clone(),
                 option_name: candidate.name.clone(),
                 choice_id: choice.id.clone(),
                 choice_at_ms: origin + choice.at * 100,
@@ -221,6 +244,7 @@ impl Projection {
         }
         Some(Upcoming {
             presentation: event.presentation.clone(),
+            preview_phase_scope_id: None,
             id: event.id.clone(),
             name: event.name.clone(),
             at_ms: at,
@@ -353,7 +377,9 @@ pub(super) fn project(state: &Replay<'_>, until: i64, max_rows: usize) -> Projec
         active.definition,
         active.clock.base_ms,
         deadline,
-        active.elapsed_before_correction,
+        ChoiceParent::Current {
+            elapsed_before_correction: active.elapsed_before_correction,
+        },
     );
     result.branches(
         &active.definition.branches,
@@ -439,8 +465,9 @@ fn project_successors<'a>(
             phase_instance: instance,
             ..Clock::default()
         };
+        let start = result.events.len();
         result.events(&phase.events, &clock, &owner, deadline);
-        result.choices(timeline, phase, origin, deadline, 0);
+        result.choices(timeline, phase, origin, deadline, ChoiceParent::Scheduled);
         for definition in &phase.loops {
             result.repeat(
                 definition,
@@ -453,6 +480,10 @@ fn project_successors<'a>(
                 &owner,
                 deadline,
             );
+        }
+        let scope = preview_scope(&phase.id, origin);
+        for event in result.events.iter_mut().skip(start) {
+            event.preview_phase_scope_id = Some(scope.clone());
         }
     }
 }

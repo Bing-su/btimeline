@@ -114,6 +114,8 @@ forecast는 cutoff까지 실제 관측을 재생한 뒤 읽기 전용 투영을 
 
 컴파일 결과는 choice ID, 부모 step, 명목 시각, option ID 관계를 보존한다. forecast의 `events`에는 현재 경로의 예측이, `alternatives`에는 조건부 일정이 들어간다. 각 대안은 `choice_id`, `choice_at_ms`(choice의 공통 명목 시각), `option_id`, `at_ms`(option별 명목 시각), `state`(waiting/open/unresolved), `events`, `omitted`를 갖는다. 명목 시각이 예정 전환 시각과 같아도 그 전에 선택 창이 열리는 대안을 표시한다. 대안 이벤트의 `route`는 unresolved, `origin_basis`는 scheduled다. shared와 공통 합류 일정은 events에 한 번만 표시한다. 선택되면 해당 choice 대안은 사라지고 관측 원점을 사용한다. 이미 닫힌 `when` 창은 후진 보정으로 다시 열리지 않으며 새 step 실행에서 초기화된다.
 
+forecast의 `phase_name`과 `option_name`은 현재 단계와 선택된 choice 경로의 이름이다. 대안에는 `option_name`과 부모 step의 현재 실행 여부 `current`가 있다. 같은 choice가 반복될 때는 `scope_id`로 각 실행을 구별한다. 명시적인 join이 있으면 `join_scope_id`가 후속 단계의 `preview_phase_scope_id` 또는 후속 choice의 `scope_id`와 일치한다. 이 키는 해당 예측 안에서 비교하며, 직접 진입한 단계를 합류로 해석하는 근거로 쓰지 않는다.
+
 `--max-rows`는 events와 전체 대안 이벤트에 각각 적용한다. 대안은 각 option에 한 행씩 순환 배분하며 잘린 행 수를 option별 omitted로 알린다. 탐색 예산 소진은 전체 truncated/reason으로 알린다. evaluator는 alternatives를 채점하지 않는다. 모든 후보를 맞은 예측으로 간주하면 평가가 무의미해진다.
 
 horizon-ms는 음이 아닌 유한 정수 시간이고 max-rows는 음이 아닌 정수다. 0은 빈 미래 목록이다. 기본 max-rows는 10000, 계산 budget도 10000이다. 시각과 원본 선언 순서로 정렬한 뒤 행 제한을 적용하고 truncated와 truncation_reason을 반환한다. 평가기는 잘린 결과를 완전한 예고로 채점하지 않는다. projection_diagnostics는 비어 있으며 가상의 선택 창 닫힘을 실행하지 않는다.
