@@ -1,0 +1,36 @@
+timeline 2 "Presentation" {
+    start Pull
+    phase fight name="Opening" {
+        step first {
+            enter Pull
+            after 2 from="last/next"
+            event cast 1 name=Cast timing=cast importance=high audience=tank icon=mechanic.tankbuster displayGroup="pair"
+            event stack 1 name=Stack timing=cast audience=personal icon=mechanic.stack displayGroup="pair"
+            choice route at=2 {
+                option left name="West" {
+                    when Left before=0.5 after=0.5
+                    event hit 1 name=Hit timing=impact audience=healer
+                }
+                option right name="East" {
+                    when Right before=0.5 after=0.5
+                    event avoid 1 name=Avoid importance=low audience=dps
+                }
+                join "fight/end" after=2
+            }
+        }
+        step end {
+            loop cycle start=0 every=2 count=2 {
+                event pulse 1 name=Pulse
+            }
+        }
+    }
+    phase last name="Final" {
+        step next {
+            after 5 from="fight/end"
+            branch direction open=0 close=2 {
+                option north name="Forward" { when North; event move 1 name=Move; }
+                option south name="Back" { when South; event move 1 name=Move; }
+            }
+        }
+    }
+}

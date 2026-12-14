@@ -25,10 +25,24 @@ pub(crate) struct ExecutionContext {
 }
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct EventData {
+    #[serde(flatten)]
+    presentation: super::EventPresentation,
     pub id: String,
     pub name: String,
     pub visible: bool,
     pub duration_ms: i64,
+}
+
+impl From<&Event> for EventData {
+    fn from(event: &Event) -> Self {
+        Self {
+            id: event.id.clone(),
+            name: event.name.clone(),
+            visible: event.visible,
+            duration_ms: event.duration * 100,
+            presentation: event.presentation.clone(),
+        }
+    }
 }
 #[derive(Debug, Serialize)]
 pub(crate) struct EventDefinition {
@@ -49,6 +63,8 @@ pub(crate) struct SourceSpan {
 }
 #[derive(Debug, Serialize)]
 pub(crate) struct BranchDefinition {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    option_names: BTreeMap<String, String>,
     pub id: String,
     pub owner: Owner,
     pub options: Vec<String>,
@@ -64,6 +80,10 @@ pub(crate) struct LoopDefinition {
 }
 #[derive(Debug, Default, Serialize)]
 pub(crate) struct Catalog {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    phase_names: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) choice_option_names: BTreeMap<String, String>,
     #[serde(serialize_with = "event_values")]
     pub events: BTreeMap<usize, EventDefinition>,
     pub branches: Vec<BranchDefinition>,
@@ -82,8 +102,18 @@ impl Catalog {
         declarations: &BTreeMap<usize, usize>,
     ) -> Self {
         let mut catalog = Self::default();
+        for option in timeline.choices.iter().flat_map(|choice| &choice.options) {
+            if let Some(name) = &option.name {
+                catalog
+                    .choice_option_names
+                    .insert(option.id.clone(), name.clone());
+            }
+        }
         catalog.body(&timeline.events, &[], &[], &Owner::default());
         for phase in &timeline.phases {
+            if let Some(name) = &phase.name {
+                catalog.phase_names.insert(phase.id.clone(), name.clone());
+            }
             let owner = Owner {
                 phase: Some(phase.id.clone()),
                 ..Owner::default()
@@ -122,12 +152,7 @@ impl Catalog {
             self.events.insert(
                 event.order,
                 EventDefinition {
-                    event: EventData {
-                        id: event.id.clone(),
-                        name: event.name.clone(),
-                        visible: event.visible,
-                        duration_ms: event.duration * 100,
-                    },
+                    event: EventData::from(event),
                     at_ms: event.at * 100,
                     owner: owner.clone(),
                     source_span: SourceSpan {
@@ -142,6 +167,11 @@ impl Catalog {
         }
         for branch in branches {
             self.branches.push(BranchDefinition {
+                option_names: branch
+                    .options
+                    .iter()
+                    .filter_map(|option| Some((option.id.clone(), option.name.clone()?)))
+                    .collect(),
                 id: branch.id.clone(),
                 owner: owner.clone(),
                 options: branch.options.iter().map(|o| o.id.clone()).collect(),

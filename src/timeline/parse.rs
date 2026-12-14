@@ -76,6 +76,47 @@ fn property_time(node: &KdlNode, key: &str) -> Result<Option<Tick>> {
     node.get(key).map(ticks).transpose()
 }
 
+fn label(node: &KdlNode) -> Result<Option<String>> {
+    node.get("name").map(string).transpose()
+}
+
+fn event_presentation(node: &KdlNode) -> Result<super::EventPresentation> {
+    let property = |key: &str, allowed: &[&str]| -> Result<Option<String>> {
+        let value = node.get(key).map(string).transpose()?;
+        if let Some(value) = &value {
+            ensure!(
+                allowed.contains(&value.as_str()),
+                "Invalid event {key}: {value}"
+            );
+        }
+        Ok(value)
+    };
+    Ok(super::EventPresentation {
+        icon: property(
+            "icon",
+            &[
+                "ui.clock",
+                "ui.timer",
+                "status.info",
+                "status.warning",
+                "mechanic.spread",
+                "mechanic.stack",
+                "mechanic.tankbuster",
+                "mechanic.raidwide",
+                "mechanic.move",
+                "structure.choice",
+                "structure.selected",
+                "structure.merge",
+                "structure.loop",
+            ],
+        )?,
+        audience: property("audience", &["tank", "healer", "dps", "personal"])?,
+        display_group: node.get("displayGroup").map(string).transpose()?,
+        importance: property("importance", &["high", "low"])?,
+        timing: property("timing", &["cast", "impact"])?,
+    })
+}
+
 fn shape(node: &KdlNode, count: usize, properties: &[&str]) -> Result<()> {
     ensure!(node.ty().is_none(), "Type annotations are unsupported");
     ensure!(
@@ -568,7 +609,20 @@ impl Validation {
     }
 
     fn event(&mut self, node: &KdlNode, latest: Tick, every: Option<Tick>) -> Result<Event> {
-        shape(node, 2, &["name", "duration", "visible"])?;
+        shape(
+            node,
+            2,
+            &[
+                "name",
+                "duration",
+                "visible",
+                "icon",
+                "audience",
+                "displayGroup",
+                "importance",
+                "timing",
+            ],
+        )?;
         let candidate = arg_string(node, 0)?;
         let shared = candidate.split('/').any(|part| part == "shared");
         let id = if shared && self.shared_sources.get(&candidate) == Some(&node.span().offset()) {
@@ -612,6 +666,7 @@ impl Validation {
         self.event_count += 1;
         Ok(Event {
             shared,
+            presentation: event_presentation(node)?,
             order: self.event_count,
             source_start: node.span().offset(),
             source_end: node.span().offset() + node.span().len(),
@@ -682,7 +737,7 @@ impl Validation {
         source: &str,
         options: &mut BTreeSet<String>,
     ) -> Result<BranchOption> {
-        shape(child, 1, &["fallback"])?;
+        shape(child, 1, &["fallback", "name"])?;
         let fallback = child
             .get("fallback")
             .map(|value| value.as_bool().context("fallback must be a boolean"))
@@ -734,6 +789,7 @@ impl Validation {
             "option resume-at requires a body without loops"
         );
         Ok(BranchOption {
+            name: label(child)?,
             syncs,
             id: option,
             fallback,
@@ -791,7 +847,7 @@ impl Validation {
     fn phase_node(&mut self, node: &KdlNode, source: &str) -> Result<Phase> {
         let expanded = scheduled_phase(node)?;
         let node = &expanded;
-        shape(node, 1, &[])?;
+        shape(node, 1, &["name"])?;
         let id = self.id(node)?;
         let mut enters = Vec::new();
         let mut sequences = Vec::new();
@@ -848,6 +904,7 @@ impl Validation {
             .collect::<Result<Vec<_>>>()?;
         let loops = self.take_loops(&body)?;
         Ok(Phase {
+            name: label(node)?,
             id,
             enters,
             events,

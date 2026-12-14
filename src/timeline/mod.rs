@@ -69,6 +69,7 @@ impl Signal {
 #[derive(Debug)]
 pub(crate) struct Event {
     shared: bool,
+    presentation: EventPresentation,
     order: usize,
     source_start: usize,
     source_end: usize,
@@ -80,9 +81,24 @@ pub(crate) struct Event {
     syncs: Vec<Signal>,
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub(crate) struct EventPresentation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audience: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_group: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    importance: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timing: Option<String>,
+}
+
 #[derive(Debug)]
 pub(crate) struct Phase {
     id: String,
+    name: Option<String>,
     enters: Vec<Signal>,
     events: Vec<Event>,
     branches: Vec<Branch>,
@@ -117,6 +133,7 @@ struct Branch {
 
 #[derive(Debug)]
 struct BranchOption {
+    name: Option<String>,
     syncs: Vec<(usize, Signal)>,
     id: String,
     fallback: bool,
@@ -151,7 +168,19 @@ pub(crate) struct Choice {
     id: String,
     step_id: String,
     at: Tick,
-    option_ids: Vec<String>,
+    options: Vec<ChoiceOption>,
+}
+
+#[derive(Debug)]
+struct ChoiceOption {
+    id: String,
+    name: Option<String>,
+}
+
+impl Choice {
+    fn has_option(&self, id: &str) -> bool {
+        self.options.iter().any(|option| option.id == id)
+    }
 }
 
 #[derive(Debug)]
@@ -164,4 +193,10 @@ pub(crate) struct Timeline {
     phases: Vec<Phase>,
     pub(crate) event_count: usize,
     pub(crate) catalog: Catalog,
+}
+
+impl Timeline {
+    fn choice_for_step(&self, step_id: &str) -> Option<&Choice> {
+        self.choices.iter().find(|choice| choice.step_id == step_id)
+    }
 }

@@ -154,7 +154,7 @@ fn branch(
     let mut selection_end = 0;
     let shared = shared_events(node)?;
     for option in options {
-        shape(option, 1, &[])?;
+        shape(option, 1, &["name"])?;
         let option_id = arg_string(option, 0)?;
         let (mut nodes, option_end) = choice_entries(option, from, at)?;
         selection_end = selection_end.max(option_end);
@@ -193,7 +193,8 @@ fn flow_phase(
     aliases: &mut Aliases,
     joins: &mut BTreeMap<String, Vec<KdlNode>>,
 ) -> Result<Vec<KdlNode>> {
-    shape(node, 1, &[])?;
+    shape(node, 1, &["name"])?;
+    let name = label(node)?;
     let id = arg_string(node, 0)?;
     ensure!(
         children(node)
@@ -223,6 +224,11 @@ fn flow_phase(
                 .context("Missing flow sequence")?,
             nodes,
         );
+    }
+    if let Some(name) = name {
+        for phase in &mut phases {
+            phase.insert("name", name.as_str());
+        }
     }
     ensure!(!aliases.contains_key(&id), "Duplicate flow reference: {id}");
     aliases.insert(
@@ -379,6 +385,13 @@ pub(super) fn event_syncs(node: &mut KdlNode) -> Result<bool> {
     Ok(changed)
 }
 
+fn choice_option(node: &KdlNode) -> Result<super::super::ChoiceOption> {
+    Ok(super::super::ChoiceOption {
+        id: arg_string(node, 0)?,
+        name: label(node)?,
+    })
+}
+
 pub(super) fn document(
     source: &str,
     declarations: &mut BTreeMap<usize, usize>,
@@ -413,8 +426,8 @@ pub(super) fn document(
                     id: arg_string(choice, 0)?,
                     step_id: step_id.clone(),
                     at: property_time(choice, "at")?.context("Choice requires at")?,
-                    option_ids: named(choice, "option")
-                        .map(|option| arg_string(option, 0))
+                    options: named(choice, "option")
+                        .map(choice_option)
                         .collect::<Result<_>>()?,
                 });
             }

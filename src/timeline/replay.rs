@@ -671,12 +671,7 @@ fn emit(
         );
         if let Some(record) = out.last_mut() {
             record.event_order = Some(event.order);
-            record.event = Some(EventData {
-                id: event.id.clone(),
-                name: event.name.clone(),
-                visible: event.visible,
-                duration_ms: event.duration * 100,
-            });
+            record.event = Some(EventData::from(event));
             record.context = Some(execution_context(clock, Owner::default()));
         }
     }
@@ -2204,11 +2199,7 @@ impl<'a> Replay<'a> {
             && active.sequences.is_empty()
             && active.branches.is_empty()
             && active.loops.is_empty()
-            && !self
-                .timeline
-                .choices
-                .iter()
-                .any(|choice| choice.step_id == active.id)
+            && self.timeline.choice_for_step(&active.id).is_none()
             && !self.timeline.phases.iter().any(|phase| {
                 phase
                     .after
@@ -2226,11 +2217,7 @@ impl<'a> Replay<'a> {
             return Vec::new();
         }
         let old_phase = self.phase.as_ref().map(|p| p.definition.id.as_str());
-        let choice = self
-            .timeline
-            .choices
-            .iter()
-            .find(|choice| old_phase == Some(choice.step_id.as_str()));
+        let choice = old_phase.and_then(|id| self.timeline.choice_for_step(id));
         let resumable = self.can_resume();
         let time = self
             .phase
@@ -2243,7 +2230,7 @@ impl<'a> Replay<'a> {
                 let closed_through = self
                     .phase
                     .as_ref()
-                    .filter(|_| choice.is_some_and(|choice| choice.option_ids.contains(&phase.id)))
+                    .filter(|_| choice.is_some_and(|choice| choice.has_option(&phase.id)))
                     .map(|state| state.elapsed_before_correction);
                 let offsets = phase
                     .enters

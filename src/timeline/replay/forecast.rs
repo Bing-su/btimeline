@@ -5,6 +5,8 @@ use super::{ExecutionContext, MAX_MS, Record, Recording, Timeline, replay_until}
 
 #[derive(Serialize)]
 pub(crate) struct Upcoming {
+    #[serde(flatten)]
+    pub(super) presentation: crate::timeline::EventPresentation,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) at_ms: i64,
@@ -20,6 +22,8 @@ pub(crate) struct Upcoming {
 
 #[derive(Serialize)]
 pub(crate) struct Alternative {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) option_name: Option<String>,
     pub(super) choice_id: String,
     pub(super) choice_at_ms: i64,
     pub(super) option_id: String,
@@ -35,6 +39,10 @@ pub(crate) struct Forecast {
     until_ms: i64,
     pub(crate) status: &'static str,
     pub(crate) phase: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phase_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    option_name: Option<String>,
     run: usize,
     observations_used: usize,
     pub(crate) events: Vec<Upcoming>,
@@ -89,6 +97,13 @@ pub(crate) fn forecast(
         at_ms,
         until_ms,
         status,
+        phase_name: state
+            .phase
+            .as_ref()
+            .and_then(|active| active.definition.name.clone()),
+        option_name: phase
+            .as_ref()
+            .and_then(|id| timeline.catalog.choice_option_names.get(id).cloned()),
         phase,
         run,
         observations_used: input

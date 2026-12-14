@@ -73,15 +73,12 @@ impl Projection {
         deadline: i64,
         elapsed_before_correction: Tick,
     ) {
-        let Some(choice) = timeline
-            .choices
-            .iter()
-            .find(|choice| choice.step_id == phase.id)
-        else {
+        let Some(choice) = timeline.choice_for_step(&phase.id) else {
             return;
         };
         let closed_through = elapsed(origin, self.at).max(elapsed_before_correction);
-        for id in &choice.option_ids {
+        for candidate in &choice.options {
+            let id = &candidate.id;
             if !self.spend() {
                 return;
             }
@@ -113,6 +110,7 @@ impl Projection {
             let latest = successor(timeline, id, at).map_or(deadline - 1, |(_, end, _)| end);
             let events = self.alternative_events(option, at, latest);
             self.alternatives.push(Alternative {
+                option_name: candidate.name.clone(),
                 choice_id: choice.id.clone(),
                 choice_at_ms: origin + choice.at * 100,
                 option_id: id.clone(),
@@ -222,6 +220,7 @@ impl Projection {
             return None;
         }
         Some(Upcoming {
+            presentation: event.presentation.clone(),
             id: event.id.clone(),
             name: event.name.clone(),
             at_ms: at,

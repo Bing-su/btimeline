@@ -56,6 +56,22 @@ local ID에는 `/`를 금지한다. 예약 segment shared/reaction/loop는 생�
 
 컴파일은 위치를 가진 원본 AST를 한 번 읽고 정규화·검증한다. 실행 중간 형식화/재파싱은 하지 않는다. catalog에는 원문 UTF-16 source_span(file/start/end)과 declaration_order가 있다. 정렬용 실행 확장 순서와 원문 위치는 별개다. expand는 v2를 유지하는 별도 출력이며 이벤트 안 implicit sync를 명시하고 section offset을 전개한다.
 
+### Rangbot 표시 속성
+
+| 위치                              | 선택 속성      | 의미                                                                   |
+| --------------------------------- | -------------- | ---------------------------------------------------------------------- |
+| `phase`                           | `name`         | 모든 하위 step과 선택된 choice 경로가 상속하는 표시 이름               |
+| `branch` 또는 `choice`의 `option` | `name`         | 후보 및 확정 경로의 표시 이름                                          |
+| `event`                           | `displayGroup` | 같은 실행에서 시각과 타이머 종류가 같은 인접 행의 카운트다운 그룹      |
+| `event`                           | `audience`     | `tank`, `healer`, `dps`, `personal` 중 하나                            |
+| `event`                           | `importance`   | `high` 또는 `low`                                                      |
+| `event`                           | `timing`       | 시전 시작은 `cast`, 판정은 `impact`                                    |
+| `event`                           | `icon`         | Rangbot의 아이콘 ID. 예를 들어 `mechanic.stack`, `mechanic.tankbuster` |
+
+이름과 그룹은 비어 있지 않은 문자열이다. 표시 속성은 실행 시각, 선택 조건, 동기화, 이벤트 수와 채점에 영향을 주지 않는다. 같은 그룹의 이벤트도 독립적으로 실행된다.
+
+`validate --json`의 catalog는 정규 실행 위치별 `phase_names`, 정규 choice 옵션별 `choice_option_names`, 각 branch의 `option_names`에 표시 이름을 담는다. 이벤트 속성은 catalog, 재생 기록과 예측에 보존하며 JSON에서는 `display_group`을 쓴다. 지정하지 않은 속성과 빈 이름 표는 생략한다.
+
 ## 시간과 제어
 
 저작 시간은 유한한 음이 아닌 0.1초 단위, 관측은 원본 밀리초와 순서를 보존한다. 창은 시작 포함/끝 제외다. sync/choice 기본 창은 ±2.5초이며 명시할 때 before/after를 함께 쓴다. event의 `sync Ability ...`는 event 시각을 상속하고 `sync 2 Ability ...`는 명시 시각이다. 독립 sync는 항상 시각이 필요하다. section 이동은 event/sync를 함께 이동하며 ID는 유지한다.

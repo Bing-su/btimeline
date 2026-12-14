@@ -4,6 +4,58 @@ use rstest::rstest;
 
 use super::{Recording, parse, replay};
 
+const PRESENTATION: &str = include_str!("../../tests/fixtures/timeline/presentation.kdl");
+
+#[rstest]
+#[case("audience=tank", "audience=party")]
+#[case("displayGroup=\"pair\"", "displayGroup=\"\"")]
+#[case("importance=high", "importance=normal")]
+#[case("timing=cast", "timing=resolve")]
+#[case("icon=mechanic.stack", "icon=mechanic.unknown")]
+#[case("name=\"West\"", "name=1")]
+#[case("name=\"Forward\"", "name=\"\"")]
+#[case("name=\"Opening\"", "name=#false")]
+#[case("step first", "step first name=Invalid")]
+fn rejects_invalid_presentation_properties(#[case] from: &str, #[case] to: &str) {
+    assert!(PRESENTATION.contains(from));
+    parse(&PRESENTATION.replace(from, to)).expect_err("invalid presentation");
+}
+
+#[test]
+fn expansion_preserves_display_labels_without_combining_simultaneous_events() {
+    let recording: Recording = serde_json::from_str(include_str!(
+        "../../tests/fixtures/timeline/presentation.json"
+    ))
+    .expect("recording");
+    let expanded = super::expanded(PRESENTATION).expect("expand");
+    for source in [PRESENTATION, &expanded] {
+        let timeline = parse(source).expect("presentation timeline");
+        let catalog = serde_json::to_value(&timeline.catalog).expect("catalog");
+        assert_eq!(catalog["phase_names"]["fight/first/route/left"], "Opening");
+        assert_eq!(
+            catalog["choice_option_names"]["fight/first/route/left"],
+            "West"
+        );
+        assert_eq!(catalog["branches"][0]["option_names"]["north"], "Forward");
+        let rows = replay(&timeline, &recording).expect("replay");
+        let hits: Vec<_> = rows
+            .iter()
+            .filter(|row| row.at_ms == 1000)
+            .filter_map(|row| row.event.as_ref())
+            .collect();
+        assert_eq!(hits.len(), 2);
+        let events = serde_json::to_value(hits).expect("event data");
+        assert_eq!(events[0]["id"], "fight/first/cast");
+        assert_eq!(events[0]["icon"], "mechanic.tankbuster");
+        assert_eq!(events[0]["timing"], "cast");
+        assert_eq!(events[0]["importance"], "high");
+        assert_eq!(events[0]["display_group"], "pair");
+        assert_eq!(events[1]["id"], "fight/first/stack");
+        assert_eq!(events[1]["display_group"], "pair");
+        assert_eq!(events[1]["audience"], "personal");
+    }
+}
+
 const CHOICE_TIMING: &str = r#"
 timeline 2 "Choice timing" {
     start Pull
