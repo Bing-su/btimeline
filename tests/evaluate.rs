@@ -1121,11 +1121,6 @@ timeline 2 "Coverage" {
     check_fallback_and_unresolved(directory.path(), raw, manifest);
 }
 
-#[expect(
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    reason = "fixed integration test fixture"
-)]
 fn check_fallback_and_unresolved(directory: &Path, mut raw: Value, mut manifest: Value) {
     // Replace the primary packet, then remove it entirely to exercise both outcomes.
     raw["events"][1]["abilityGameID"] = json!(46378);
@@ -1133,12 +1128,15 @@ fn check_fallback_and_unresolved(directory: &Path, mut raw: Value, mut manifest:
         .as_array_mut()
         .unwrap()
         .push(json!({"gameID":46378,"name":"Recovery","type":"1"}));
-    let bytes = serde_json::to_vec(&raw).unwrap();
-    fs::write(directory.join("input.json"), &bytes).unwrap();
-    manifest["inputs"][0]["sha256"] = json!(hash(&bytes));
-    save(directory, &manifest);
-    fs::remove_file(directory.join("report.json")).unwrap();
-    command(directory).assert().success();
+    let mut evaluate = |input: &Value| {
+        let bytes = serde_json::to_vec(input).expect("serialize updated recording");
+        fs::write(directory.join("input.json"), &bytes).expect("write recording");
+        manifest["inputs"][0]["sha256"] = json!(hash(&bytes));
+        save(directory, &manifest);
+        fs::remove_file(directory.join("report.json")).expect("remove previous report");
+        command(directory).assert()
+    };
+    evaluate(&raw).success();
     let review = || {
         let output = cargo_bin_cmd!("btimeline")
             .current_dir(directory)
@@ -1155,12 +1153,7 @@ fn check_fallback_and_unresolved(directory: &Path, mut raw: Value, mut manifest:
 
     raw["events"].as_array_mut().unwrap().remove(1);
     raw["collection"]["eventCount"] = json!(3);
-    let bytes = serde_json::to_vec(&raw).unwrap();
-    fs::write(directory.join("input.json"), &bytes).unwrap();
-    manifest["inputs"][0]["sha256"] = json!(hash(&bytes));
-    save(directory, &manifest);
-    fs::remove_file(directory.join("report.json")).unwrap();
-    command(directory).assert().failure();
+    evaluate(&raw).failure();
     assert_eq!(
         review()["review"]["coverage"]["unresolved_branches"][0]["branch"],
         "boss/main/choice"
