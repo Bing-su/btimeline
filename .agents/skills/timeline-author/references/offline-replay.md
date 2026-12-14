@@ -31,10 +31,10 @@ Rangbot 체크아웃에 Bun 의존성을 설치한 뒤 btimeline 루트에서 �
 
 ```sh
 cargo build --locked
-bun --no-install --cwd ../rangbot - --btimeline "$PWD/target/debug/btimeline" < scripts/rangbot/check-timeline-parity.ts
+bun --no-install --cwd ../rangbot - --btimeline "$(pwd)/target/debug/btimeline" --fixture "$(pwd)/tests/fixtures/timeline/presentation.kdl" < scripts/rangbot/check-timeline-parity.ts
 ```
 
-`--cwd`에는 Rangbot 체크아웃 경로를 지정한다. 스크립트는 Rangbot의 `tests/fixtures/timeline-contract`를 읽어 양쪽의 실행 이벤트, phase, 예측 및 대안 일정을 비교한다. 사용 범위는 합성 fixture이며 실제 ACT 입력과 UI는 별도 검증 대상이다.
+`--cwd`에는 Rangbot 체크아웃 경로를 지정한다. `--btimeline`과 `--fixture`에는 실행 파일과 추가 KDL의 절대 경로를 지정한다. Rangbot의 `tests/fixtures/timeline-contract`와 추가 KDL에 대해 선택되지 않은 경로까지 포함한 단계·choice·branch 이름과 이벤트 정의를 비교한다. 같은 경로의 JSON 기록을 재생해 실행 이벤트와 표시 속성을 확인하고, 기록 시작·관측 시점·기록 종료에 현재 단계, 미래 이벤트, 대안 일정과 합류 실행 키를 비교한다. 사용 범위는 합성 fixture이며 실제 ACT 입력과 UI는 별도 검증 대상이다.
 
 ## 미래 일정 조회
 
