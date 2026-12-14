@@ -611,6 +611,7 @@ impl Validation {
         }
         self.event_count += 1;
         Ok(Event {
+            shared,
             order: self.event_count,
             source_start: node.span().offset(),
             source_end: node.span().offset() + node.span().len(),

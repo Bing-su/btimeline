@@ -68,6 +68,7 @@ impl Signal {
 
 #[derive(Debug)]
 pub(crate) struct Event {
+    shared: bool,
     order: usize,
     source_start: usize,
     source_end: usize,

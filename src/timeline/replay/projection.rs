@@ -111,26 +111,7 @@ impl Projection {
                 .map(|signal| at - signal.before * 100)
                 .min();
             let latest = successor(timeline, id, at).map_or(deadline - 1, |(_, end, _)| end);
-            let committed = std::mem::take(&mut self.events);
-            self.events(
-                &option.events,
-                &Clock {
-                    base_ms: at,
-                    scheduled: true,
-                    ..Clock::default()
-                },
-                &Owner {
-                    phase: Some(id.clone()),
-                    ..Owner::default()
-                },
-                latest,
-            );
-            let mut events = std::mem::replace(&mut self.events, committed);
-            events.retain(|event| !event.id.contains("/shared/"));
-            events.sort_by_key(|event| (event.at_ms, event.order));
-            for event in &mut events {
-                event.route = "unresolved";
-            }
+            let events = self.alternative_events(option, at, latest);
             self.alternatives.push(Alternative {
                 choice_id: choice.id.clone(),
                 choice_at_ms: origin + choice.at * 100,
@@ -145,6 +126,32 @@ impl Projection {
                 omitted: 0,
             });
         }
+    }
+
+    fn alternative_events(&mut self, option: &Phase, at: i64, latest: i64) -> Vec<Upcoming> {
+        let clock = Clock {
+            base_ms: at,
+            scheduled: true,
+            ..Clock::default()
+        };
+        let owner = Owner {
+            phase: Some(option.id.clone()),
+            ..Owner::default()
+        };
+        let mut events = Vec::new();
+        for event in &option.events {
+            // Shared events use the same budget but appear only on the common path.
+            if !self.spend() {
+                break;
+            }
+            if !event.shared
+                && let Some(row) = self.upcoming(event, &clock, &owner, latest, "unresolved")
+            {
+                events.push(row);
+            }
+        }
+        events.sort_by_key(|event| (event.at_ms, event.order));
+        events
     }
 
     fn spend(&mut self) -> bool {
@@ -181,16 +188,10 @@ impl Projection {
             if !self.spend() {
                 break;
             }
-            let at = event_time(clock, event);
-            if !event.visible
-                || clock.processed.get(&index) == Some(&EventOutcome::Skipped)
-                || at <= self.at
-                || at > self.until
-                || at > latest_ms
-            {
+            if clock.processed.get(&index) == Some(&EventOutcome::Skipped) {
                 continue;
             }
-            let route = if event.id.contains("/shared/") {
+            let route = if event.shared {
                 "common"
             } else if owner.option.is_some()
                 || owner
@@ -202,23 +203,40 @@ impl Projection {
             } else {
                 "common"
             };
-            self.events.push(Upcoming {
-                id: event.id.clone(),
-                name: event.name.clone(),
-                at_ms: at,
-                lead_ms: at - self.at,
-                duration_ms: event.duration * 100,
-                run: self.run,
-                context: execution_context(clock, owner.clone()),
-                origin_basis: if clock.scheduled {
-                    "scheduled"
-                } else {
-                    "observed"
-                },
-                route,
-                order: event.order,
-            });
+            if let Some(row) = self.upcoming(event, clock, owner, latest_ms, route) {
+                self.events.push(row);
+            }
         }
+    }
+
+    fn upcoming(
+        &self,
+        event: &Event,
+        clock: &Clock,
+        owner: &Owner,
+        latest_ms: i64,
+        route: &'static str,
+    ) -> Option<Upcoming> {
+        let at = event_time(clock, event);
+        if !event.visible || at <= self.at || at > self.until || at > latest_ms {
+            return None;
+        }
+        Some(Upcoming {
+            id: event.id.clone(),
+            name: event.name.clone(),
+            at_ms: at,
+            lead_ms: at - self.at,
+            duration_ms: event.duration * 100,
+            run: self.run,
+            context: execution_context(clock, owner.clone()),
+            origin_basis: if clock.scheduled {
+                "scheduled"
+            } else {
+                "observed"
+            },
+            route,
+            order: event.order,
+        })
     }
 
     fn branches(
